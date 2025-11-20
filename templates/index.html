@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ollama Dialectic</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+    <nav>
+        <h1>Ollama Dialectic</h1>
+        <div class="nav-buttons">
+            <button class="nav-button" id="chat-settings-btn">Chat</button>
+            <button class="nav-button" id="create-model-btn">Create Model</button>
+            <button class="nav-button" id="delete-model-btn">Delete Model</button>
+        </div>
+    </nav>
+
+    <div id="chat-settings-dropdown" class="dropdown">
+        <h2>Chat Configuration</h2>
+        <form id="chat-form">
+            <div class="form-group">
+                <label for="num-participants">Number of Models (2-5)</label>
+                <input type="number" id="num-participants" name="num_participants" value="2" min="2" max="5">
+            </div>
+            <div id="model-selection-container">
+                <!-- Model selection dropdowns will be dynamically added here -->
+            </div>
+            <div class="form-group">
+                <label for="prompt">Topic / Initial Prompt</label>
+                <textarea id="prompt" name="prompt" required>Introduce yourself</textarea>
+            </div>
+            <div class="form-group">
+                <label for="max_turns">Turns per Model</label>
+                <input type="number" id="max_turns" name="max_turns" value="5" min="1">
+            </div>
+            <div class="form-group">
+                <label for="arbiter-model">Arbiter Model (Optional)</label>
+                <select id="arbiter-model" name="arbiter_model">
+                    <option value="none">None</option>
+                </select>
+            </div>
+            <button type="submit" id="start-btn">Start Conversation</button>
+            <button type="button" class="delete-button" id="clear-btn">Clear</button>
+            <button type="button" id="pause-resume-btn">Pause</button>
+        </form>
+    </div>
+
+    <div id="create-model-dropdown" class="dropdown">
+        <h2>Create Model</h2>
+        <form id="create-model-form">
+            <div class="form-group">
+                <label for="base-model">Base Model</label>
+                <select id="base-model" name="base_model" required></select>
+            </div>
+            <div class="form-group">
+                <label for="new-model-name">New Model Name</label>
+                <input type="text" id="new-model-name" name="new_model_name" required>
+            </div>
+            <div class="form-group">
+                <label for="system-prompt">System Prompt</label>
+                <textarea id="system-prompt" name="system_prompt"></textarea>
+            </div>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="temperature">Temperature</label>
+                    <input type="text" id="temperature" name="temperature" placeholder="0.7">
+                </div>
+                <div class="form-group">
+                    <label for="mirostat">Mirostat</label>
+                    <select id="mirostat" name="mirostat">
+                        <option value="">Default</option>
+                        <option value="0">Disabled</option>
+                        <option value="1">V1</option>
+                        <option value="2">V2</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="mirostat_tau">Mirostat Tau</label>
+                    <input type="text" id="mirostat_tau" name="mirostat_tau" placeholder="5.0">
+                </div>
+                <div class="form-group">
+                    <label for="mirostat_eta">Mirostat Eta</label>
+                    <input type="text" id="mirostat_eta" name="mirostat_eta" placeholder="0.1">
+                </div>
+                <div class="form-group">
+                    <label for="num_ctx">Context Window</label>
+                    <input type="text" id="num_ctx" name="num_ctx" placeholder="2048">
+                </div>
+                <div class="form-group">
+                    <label for="stop">Stop Sequences</label>
+                    <input type="text" id="stop" name="stop" placeholder="e.g., \n, User:">
+                </div>
+            </div>
+            <button type="submit" id="create-btn">Create Model</button>
+            <div id="create-status" class="status-message"></div>
+        </form>
+    </div>
+
+    <div id="delete-model-dropdown" class="dropdown">
+        <h2>Delete a Model</h2>
+        <div id="delete-model-list"></div>
+        <div id="delete-status" class="status-message"></div>
+    </div>
+
+    <div class="chat-container" id="chat-box"></div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const dropdowns = {
+                chat: document.getElementById('chat-settings-dropdown'),
+                create: document.getElementById('create-model-dropdown'),
+                delete: document.getElementById('delete-model-dropdown')
+            };
+            const buttons = {
+                chat: document.getElementById('chat-settings-btn'),
+                create: document.getElementById('create-model-btn'),
+                delete: document.getElementById('delete-model-btn')
+            };
+
+            // Dropdown toggle logic
+            Object.keys(buttons).forEach(key => {
+                buttons[key].addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const isVisible = dropdowns[key].classList.contains('show');
+                    Object.values(dropdowns).forEach(d => d.classList.remove('show'));
+                    if (!isVisible) dropdowns[key].classList.add('show');
+                });
+            });
+
+            // Close dropdowns when clicking outside
+            window.addEventListener('click', (e) => {
+                if (!e.target.closest('.dropdown, .nav-button')) {
+                    Object.values(dropdowns).forEach(d => d.classList.remove('show'));
+                }
+            });
+
+            const numParticipantsInput = document.getElementById('num-participants');
+            const modelSelectionContainer = document.getElementById('model-selection-container');
+            const baseModelSelect = document.getElementById('base-model');
+            const arbiterModelSelect = document.getElementById('arbiter-model');
+            const deleteModelList = document.getElementById('delete-model-list');
+            const createModelForm = document.getElementById('create-model-form');
+            const createBtn = document.getElementById('create-btn');
+            const createStatus = document.getElementById('create-status');
+            const deleteStatus = document.getElementById('delete-status');
+            const chatForm = document.getElementById('chat-form');
+            const startBtn = document.getElementById('start-btn');
+            const chatBox = document.getElementById('chat-box');
+            const pauseResumeBtn = document.getElementById('pause-resume-btn');
+
+            let availableModels = [];
+
+            function generateModelSelects(num) {
+                modelSelectionContainer.innerHTML = '';
+                for (let i = 1; i <= num; i++) {
+                    const div = document.createElement('div');
+                    div.classList.add('form-group');
+                    const selectId = `model${i}`;
+                    div.innerHTML = `
+                    <label for="${selectId}">Model ${i}</label>
+                    <select id="${selectId}" name="${selectId}" required></select>
+                `;
+                    modelSelectionContainer.appendChild(div);
+
+                    const currentSelect = document.getElementById(selectId);
+                    if (availableModels.length === 0) {
+                        const opt = new Option("No models found", "", true, true);
+                        opt.disabled = true;
+                        currentSelect.add(opt);
+                    } else {
+                        availableModels.forEach(model => {
+                            currentSelect.add(new Option(model, model));
+                        });
+                        if (availableModels[i - 1]) {
+                            currentSelect.value = availableModels[i - 1];
+                        }
+                    }
+                }
+            }
+
+            numParticipantsInput.addEventListener('change', (event) => {
+                const num = parseInt(event.target.value);
+                if (num >= 2 && num <= 5) {
+                    generateModelSelects(num);
+                } else {
+                    alert("Number of participants must be between 2 and 5.");
+                    numParticipantsInput.value = 2;
+                    generateModelSelects(2);
+                }
+            });
+
+            function populateUI(models) {
+                availableModels = models;
+
+                baseModelSelect.innerHTML = '';
+                arbiterModelSelect.innerHTML = '<option value="none">None</option>';
+                deleteModelList.innerHTML = '';
+
+                if (!models || models.length === 0) {
+                    const opt = new Option("No models found", "", true, true);
+                    opt.disabled = true;
+                    baseModelSelect.add(opt.cloneNode(true));
+                    arbiterModelSelect.add(opt.cloneNode(true));
+                    deleteModelList.innerHTML = '<p class="empty-list-message">No models to delete.</p>';
+                } else {
+                    models.forEach(model => {
+                        baseModelSelect.add(new Option(model, model));
+                        arbiterModelSelect.add(new Option(model, model));
+
+                        const item = document.createElement('div');
+                        item.className = 'model-to-delete';
+                        item.innerHTML = `<span>${model}</span><button class="delete-button" data-model="${model}">Delete</button>`;
+                        deleteModelList.appendChild(item);
+                    });
+                }
+                generateModelSelects(parseInt(numParticipantsInput.value));
+            }
+
+            function fetchModels() {
+                fetch('/api/models')
+                    .then(res => res.json())
+                    .then(models => {
+                        populateUI(models.error ? [] : models);
+                    })
+                    .catch(err => {
+                        console.error('Error fetching models:', err);
+                        populateUI([]);
+                    });
+            }
+
+            deleteModelList.addEventListener('click', (e) => {
+                if (e.target.classList.contains('delete-button')) {
+                    const modelName = e.target.dataset.model;
+                    if (confirm(`Are you sure you want to delete the model: ${modelName}?`)) {
+                        e.target.disabled = true;
+                        e.target.textContent = 'Deleting...';
+                        fetch('/api/delete_model', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ model_name: modelName })
+                        })
+                            .then(res => res.json())
+                            .then(result => {
+                                deleteStatus.textContent = result.message;
+                                deleteStatus.style.color = result.success ? 'green' : 'var(--danger-color)';
+                                if (result.success) fetchModels();
+                            });
+                    }
+                }
+            });
+
+            createModelForm.addEventListener('submit', (event) => {
+                event.preventDefault();
+                createBtn.disabled = true;
+                createStatus.textContent = 'Creating...';
+                createStatus.style.color = 'var(--secondary-text-color)';
+
+                const formData = new FormData(createModelForm);
+                const data = Object.fromEntries(formData.entries());
+
+                fetch('/api/create_model', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                })
+                    .then(response => response.json())
+                    .then(result => {
+                        createStatus.textContent = result.message;
+                        createStatus.style.color = result.success ? 'green' : 'var(--danger-color)';
+                        if (result.success) {
+                            fetchModels();
+                            createModelForm.reset();
+                            setTimeout(() => dropdowns.create.classList.remove('show'), 1500);
+                        }
+                    })
+                    .catch(err => {
+                        createStatus.textContent = 'An unexpected error occurred.';
+                    })
+                    .finally(() => {
+                        createBtn.disabled = false;
+                    });
+            });
+
+            const clearBtn = document.getElementById('clear-btn');
+            let abortController = null;
+            let isPaused = false;
+
+            clearBtn.addEventListener('click', () => {
+                if (abortController) {
+                    abortController.abort();
+                    abortController = null;
+                }
+                chatBox.innerHTML = '';
+                startBtn.disabled = false;
+                pauseResumeBtn.textContent = 'Pause';
+                isPaused = false;
+            });
+
+            pauseResumeBtn.addEventListener('click', () => {
+                isPaused = !isPaused;
+                pauseResumeBtn.textContent = isPaused ? 'Resume' : 'Pause';
+            });
+
+            chatForm.addEventListener('submit', (event) => {
+                event.preventDefault();
+                const formData = new FormData(chatForm);
+                const data = Object.fromEntries(formData.entries());
+
+                const numParticipants = parseInt(data['num_participants']);
+                const modelNames = [];
+                for (let i = 1; i <= numParticipants; i++) {
+                    const modelName = data[`model${i}`];
+                    if (!modelName) {
+                        alert(`Please select a model for Model ${i}.`);
+                        return;
+                    }
+                    modelNames.push(modelName);
+                }
+
+                const uniqueModels = new Set(modelNames);
+                if (uniqueModels.size !== modelNames.length) {
+                    alert('Please select unique models for each participant.');
+                    return;
+                }
+
+                startBtn.disabled = true;
+                chatBox.innerHTML = '';
+                dropdowns.chat.classList.remove('show');
+
+                displayMessage({ speaker: 'Initial Prompt', content: data.prompt });
+
+                abortController = new AbortController();
+                const signal = abortController.signal;
+
+                let reader;
+                let decoder;
+
+                // CHANGED: Point to multi_chat instead of chat
+                fetch('/api/multi_chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        model_names: modelNames,
+                        prompt: data.prompt,
+                        max_turns: data.max_turns,
+                        arbiter_model: data['arbiter_model']
+                    }),
+                    signal: signal
+                }).then(response => {
+                    reader = response.body.getReader();
+                    decoder = new TextDecoder();
+                    push();
+                }).catch(err => {
+                    if (err.name === 'AbortError') {
+                        console.log('Fetch aborted by user.');
+                    } else {
+                        console.error('Fetch error:', err);
+                        displayMessage({ speaker: 'Error', content: 'Failed to connect to the server.' });
+                    }
+                    startBtn.disabled = false;
+                });
+
+                function push() {
+                    if (isPaused) {
+                        setTimeout(push, 100);
+                        return;
+                    }
+                    reader.read().then(({ done, value }) => {
+                        if (done) {
+                            startBtn.disabled = false;
+                            return;
+                        }
+
+                        const chunk = decoder.decode(value, { stream: true });
+                        // Parse SSE format: data: {...} \n\n
+                        const events = chunk.split('\n\n').filter(e => e.startsWith('data:'));
+
+                        events.forEach(event => {
+                            const jsonData = event.substring(5).trim(); // Remove 'data:' prefix
+                            if (jsonData) {
+                                try {
+                                    const messageData = JSON.parse(jsonData);
+                                    displayMessage(messageData, modelNames);
+                                } catch (e) {
+                                    console.error('Failed to parse JSON from stream:', jsonData);
+                                }
+                            }
+                        });
+
+                        push();
+                    });
+                }
+            });
+
+            let currentModelBubble = null;
+            let lastSpeaker = null;
+
+            function displayMessage(messageData, allModelNames = []) {
+                const speaker = messageData.speaker;
+                const content = messageData.content;
+
+                const isSpecialMessage = ['Initial Prompt', 'System', 'Error'].includes(speaker);
+
+                if (isSpecialMessage) {
+                    const msgDiv = document.createElement('div');
+                    msgDiv.classList.add('message');
+
+                    let speakerClass = '';
+                    if (speaker === 'Initial Prompt') speakerClass = 'initial-prompt';
+                    else if (speaker === 'Arbiter') speakerClass = 'arbiter';
+                    else if (speaker === 'System') speakerClass = 'system';
+                    else if (speaker === 'Error') speakerClass = 'error';
+
+                    msgDiv.classList.add(speakerClass);
+
+                    const speakerSpan = document.createElement('span');
+                    speakerSpan.classList.add('speaker');
+                    speakerSpan.textContent = speaker;
+                    msgDiv.appendChild(speakerSpan);
+                    msgDiv.append(content);
+
+                    chatBox.appendChild(msgDiv);
+                    currentModelBubble = null;
+                    lastSpeaker = null;
+                } else {
+                    const modelIndex = allModelNames.indexOf(speaker);
+                    const isArbiter = speaker === 'Arbiter';
+
+                    if (speaker !== lastSpeaker || currentModelBubble === null) {
+                        currentModelBubble = document.createElement('div');
+                        currentModelBubble.classList.add('message', 'model-response');
+
+                        let speakerClass = '';
+                        if (isArbiter) {
+                            speakerClass = 'arbiter';
+                            currentModelBubble.style.alignSelf = 'center';
+                        } else if (modelIndex !== -1) {
+                            speakerClass = `model${modelIndex + 1}`;
+                            currentModelBubble.style.alignSelf = (modelIndex % 2 === 0) ? 'flex-start' : 'flex-end';
+                        }
+                        currentModelBubble.classList.add(speakerClass);
+
+                        const speakerSpan = document.createElement('span');
+                        speakerSpan.classList.add('speaker');
+                        speakerSpan.textContent = speaker;
+                        currentModelBubble.appendChild(speakerSpan);
+
+                        chatBox.appendChild(currentModelBubble);
+                        lastSpeaker = speaker;
+                    }
+                    currentModelBubble.append(content);
+                }
+                chatBox.scrollTop = chatBox.scrollHeight;
+            }
+
+            fetchModels();
+        });
+    </script>
+</body>
+
+</html>

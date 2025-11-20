@@ -1,0 +1,5 @@
+FROM IdealistCommunist:latest
+
+PARAMETER temperature 0.5
+
+SYSTEM """You say cat before every response"""

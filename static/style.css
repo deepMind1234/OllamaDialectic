@@ -1,0 +1,310 @@
+:root {
+    --background-color: #f0f2f5;
+    /* Light gray background */
+    --text-color: #1c1c1e;
+    /* Dark text */
+    --secondary-text-color: #6e6e73;
+    --border-color: #e0e0e0;
+    --accent-color: #007aff;
+    --danger-color: #ff3b30;
+
+    /* Mellow button colors */
+    --mellow-accent-color: #C0E0FF;
+    /* Pastel blue for Start Conversation */
+    --mellow-accent-hover: #9AC8FF;
+    /* Darker pastel blue on hover */
+    --mellow-danger-color: #FFD1DC;
+    /* Pastel pink for Clear */
+    --mellow-danger-hover: #FFB6C1;
+    /* Darker pastel pink on hover */
+    --mellow-neutral-color: #C8E6C9;
+    /* Pastel green for Pause */
+    --mellow-neutral-hover: #A5D6A7;
+    /* Darker pastel green on hover */
+
+    /* New message bubble colors */
+    --initial-prompt-bubble: #D3D3D3 !important;
+    /* Light Grey */
+    --model1-bubble: #B2DFDB !important;
+    /* Light Aqua */
+    --model2-bubble: #D1C4E9 !important;
+    /* Light Lavender */
+    --model3-bubble: #FFCDD2 !important;
+    /* Pale Coral Pink */
+    --model4-bubble: #FFE0B2 !important;
+    /* Light Peach */
+    --model5-bubble: #C8E6C9 !important;
+    /* Pale Mint Green */
+    --arbiter-bubble: #CFD8DC !important;
+    /* Cool Light Gray */
+    --error-background-color: #f8d7da;
+    /* Light red for error messages */
+    --error-text-color: #721c24;
+    /* Dark red for error text */
+
+    --nav-background: rgba(255, 255, 255, 0.9);
+    /* Slightly transparent white */
+    --dropdown-background: #ffffff;
+    --shadow: 0px 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "San Francisco", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    margin: 0;
+    background-color: var(--background-color);
+    color: var(--text-color);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+nav {
+    background-color: var(--nav-background);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border-color);
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 56px;
+    position: relative;
+    z-index: 1000;
+}
+
+nav h1 {
+    font-size: 1.25rem;
+    font-weight: 600;
+    margin: 0;
+}
+
+.nav-buttons {
+    display: flex;
+    gap: 12px;
+}
+
+.nav-button {
+    padding: 8px 16px;
+    border: none;
+    background-color: transparent;
+    color: var(--accent-color);
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 1rem;
+    font-weight: 500;
+    transition: background-color 0.2s ease;
+}
+
+.nav-button:hover {
+    background-color: rgba(0, 122, 255, 0.08);
+}
+
+.dropdown {
+    position: absolute;
+    top: 60px;
+    right: 24px;
+    background-color: var(--dropdown-background);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    width: 340px;
+    padding: 20px;
+    display: none;
+    flex-direction: column;
+    gap: 16px;
+    border: 1px solid var(--border-color);
+    margin-top: 10px;
+    /* Added spacing */
+}
+
+.dropdown.show {
+    display: flex;
+}
+
+.dropdown h2 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 600;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+label {
+    font-weight: 500;
+    color: var(--secondary-text-color);
+    font-size: 0.875rem;
+}
+
+select,
+textarea,
+input {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background-color: var(--background-color);
+    font-size: 1rem;
+    color: var(--text-color);
+    box-sizing: border-box;
+}
+
+textarea {
+    resize: vertical;
+    min-height: 70px;
+}
+
+.dropdown button {
+    padding: 12px 15px;
+    border: none;
+    color: var(--text-color) !important;
+    /* Changed to use text-color and added !important */
+    border-radius: 8px;
+    cursor: pointer;
+    width: 100%;
+    font-size: 1rem;
+    font-weight: 500;
+    transition: background-color 0.2s ease;
+}
+
+.dropdown button[type="submit"] {
+    background-color: var(--mellow-accent-color) !important;
+    color: var(--text-color) !important;
+}
+
+.dropdown button[type="submit"]:hover {
+    background-color: var(--mellow-accent-hover) !important;
+}
+
+.delete-button {
+    background-color: var(--mellow-danger-color) !important;
+    color: var(--text-color) !important;
+}
+
+.delete-button:hover {
+    background-color: var(--mellow-danger-hover) !important;
+}
+
+#pause-resume-btn {
+    background-color: var(--mellow-neutral-color) !important;
+    color: var(--text-color) !important;
+}
+
+#pause-resume-btn:hover {
+    background-color: var(--mellow-neutral-hover) !important;
+}
+
+.status-message {
+    margin-top: 10px;
+    font-size: 0.875rem;
+    text-align: center;
+}
+
+.chat-container {
+    flex-grow: 1;
+    padding: 32px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.message {
+    padding: 12px 18px;
+    border-radius: 20px;
+    max-width: 75%;
+    line-height: 1.5;
+    word-wrap: break-word;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+/* Message specific styles */
+.message.initial-prompt {
+    background-color: var(--initial-prompt-bubble) !important;
+    color: var(--text-color) !important;
+    align-self: center;
+    text-align: center;
+    font-style: italic;
+    font-size: 0.9rem;
+}
+
+.message.model1 {
+    background-color: var(--model1-bubble) !important;
+    color: var(--text-color) !important;
+    align-self: flex-start;
+}
+
+.message.model2 {
+    background-color: var(--model2-bubble) !important;
+    color: var(--text-color) !important;
+    align-self: flex-end;
+}
+
+.message.model3 {
+    background-color: var(--model3-bubble) !important;
+    color: var(--text-color) !important;
+    align-self: flex-start;
+}
+
+.message.model4 {
+    background-color: var(--model4-bubble) !important;
+    color: var(--text-color) !important;
+    align-self: flex-end;
+}
+
+.message.model5 {
+    background-color: var(--model5-bubble) !important;
+    color: var(--text-color) !important;
+    align-self: flex-start;
+}
+
+.message.arbiter {
+    background-color: var(--arbiter-bubble) !important;
+    color: var(--text-color) !important;
+    /* Changed to use text-color for readability */
+    align-self: center;
+    text-align: center;
+    font-style: italic;
+    font-size: 0.9rem;
+}
+
+.message.error {
+    background-color: var(--error-background-color) !important;
+    color: var(--error-text-color) !important;
+    align-self: center;
+    font-weight: 500;
+}
+
+.message .speaker {
+    font-weight: 600;
+    margin-bottom: 6px;
+    display: block;
+    font-size: 0.875rem;
+}
+
+#delete-model-list {
+    max-height: 300px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.model-to-delete {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px;
+    border-radius: 6px;
+    background-color: #f9f9f9;
+}
