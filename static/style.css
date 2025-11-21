@@ -175,6 +175,12 @@ textarea {
     font-size: 1rem;
     font-weight: 500;
     transition: background-color 0.2s ease;
+    margin-bottom: 8px;
+    /* Added margin for spacing */
+}
+
+.dropdown button:last-child {
+    margin-bottom: 0;
 }
 
 .dropdown button[type="submit"] {
@@ -278,6 +284,16 @@ textarea {
     font-size: 0.9rem;
 }
 
+.message.system {
+    background-color: var(--initial-prompt-bubble) !important;
+    /* Reusing light grey */
+    color: var(--text-color) !important;
+    align-self: center;
+    text-align: center;
+    font-weight: 500;
+    font-size: 0.9rem;
+}
+
 .message.error {
     background-color: var(--error-background-color) !important;
     color: var(--error-text-color) !important;
@@ -307,4 +323,28 @@ textarea {
     padding: 8px;
     border-radius: 6px;
     background-color: #f9f9f9;
+}
+
+.model-to-delete .delete-button {
+    width: 80px;
+    /* Standardized width */
+    padding: 6px 12px;
+    font-size: 0.9rem;
+    margin-bottom: 0;
+    /* Override default button margin */
+    flex-shrink: 0;
+    /* Prevent shrinking */
+    transition: background-color 0.2s, color 0.2s;
+}
+
+.model-to-delete .delete-button.confirm-delete {
+    background-color: var(--danger-color);
+    color: white;
+    border-color: var(--danger-color);
+}
+
+#start-btn,
+#create-btn {
+    margin-top: 16px;
+    /* Add gap between inputs and action button */
 }

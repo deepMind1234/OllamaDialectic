@@ -221,7 +221,8 @@
             }
 
             function fetchModels() {
-                fetch('/api/models')
+                // Add timestamp to prevent caching
+                fetch(`/api/models?t=${new Date().getTime()}`)
                     .then(res => res.json())
                     .then(models => {
                         populateUI(models.error ? [] : models);
@@ -233,11 +234,16 @@
             }
 
             deleteModelList.addEventListener('click', (e) => {
-                if (e.target.classList.contains('delete-button')) {
-                    const modelName = e.target.dataset.model;
-                    if (confirm(`Are you sure you want to delete the model: ${modelName}?`)) {
-                        e.target.disabled = true;
-                        e.target.textContent = 'Deleting...';
+                const btn = e.target.closest('.delete-button');
+                if (btn) {
+                    console.log('Delete button clicked', btn);
+                    const modelName = btn.dataset.model;
+
+                    if (btn.dataset.confirming === 'true') {
+                        console.log('Confirming delete for', modelName);
+                        // Second click: Perform deletion
+                        btn.disabled = true;
+                        btn.textContent = 'Deleting...';
                         fetch('/api/delete_model', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
@@ -247,8 +253,37 @@
                             .then(result => {
                                 deleteStatus.textContent = result.message;
                                 deleteStatus.style.color = result.success ? 'green' : 'var(--danger-color)';
-                                if (result.success) fetchModels();
+                                if (result.success) {
+                                    // Update local state immediately
+                                    availableModels = availableModels.filter(m => m !== modelName);
+                                    populateUI(availableModels);
+
+                                    // Sync with server after a short delay to ensure consistency
+                                    setTimeout(fetchModels, 2000);
+                                }
+                            })
+                            .catch(err => {
+                                console.error('Delete error:', err);
+                                deleteStatus.textContent = 'Error deleting model.';
+                                deleteStatus.style.color = 'var(--danger-color)';
+                                btn.disabled = false;
+                                btn.textContent = 'Delete';
+                                btn.dataset.confirming = 'false';
                             });
+                    } else {
+                        // First click: Ask for confirmation
+                        btn.textContent = 'Confirm?';
+                        btn.dataset.confirming = 'true';
+                        btn.classList.add('confirm-delete');
+
+                        // Reset after 3 seconds if not confirmed
+                        setTimeout(() => {
+                            if (btn.dataset.confirming === 'true' && !btn.disabled) {
+                                btn.textContent = 'Delete';
+                                btn.dataset.confirming = 'false';
+                                btn.classList.remove('confirm-delete');
+                            }
+                        }, 3000);
                     }
                 }
             });
@@ -331,7 +366,7 @@
                 chatBox.innerHTML = '';
                 dropdowns.chat.classList.remove('show');
 
-                displayMessage({ speaker: 'Initial Prompt', content: data.prompt });
+                displayMessage({ sender: 'Initial Prompt', content: data.prompt });
 
                 abortController = new AbortController();
                 const signal = abortController.signal;
@@ -344,8 +379,8 @@
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        model_names: modelNames,
-                        prompt: data.prompt,
+                        models: modelNames,
+                        topic: data.prompt,
                         max_turns: data.max_turns,
                         arbiter_model: data['arbiter_model']
                     }),
@@ -359,34 +394,40 @@
                         console.log('Fetch aborted by user.');
                     } else {
                         console.error('Fetch error:', err);
-                        displayMessage({ speaker: 'Error', content: 'Failed to connect to the server.' });
+                        displayMessage({ sender: 'Error', content: 'Failed to connect to the server.' });
                     }
                     startBtn.disabled = false;
                 });
+
+                let buffer = '';
 
                 function push() {
                     if (isPaused) {
                         setTimeout(push, 100);
                         return;
                     }
-                    reader.read().then(({ done, value }) => {
+                    reader.read().then(({
+                        done,
+                        value
+                    }) => {
                         if (done) {
                             startBtn.disabled = false;
                             return;
                         }
 
-                        const chunk = decoder.decode(value, { stream: true });
-                        // Parse SSE format: data: {...} \n\n
-                        const events = chunk.split('\n\n').filter(e => e.startsWith('data:'));
+                        buffer += decoder.decode(value, {
+                            stream: true
+                        });
+                        const lines = buffer.split('\n');
+                        buffer = lines.pop(); // Keep the last, possibly incomplete line
 
-                        events.forEach(event => {
-                            const jsonData = event.substring(5).trim(); // Remove 'data:' prefix
-                            if (jsonData) {
+                        lines.forEach(line => {
+                            if (line.trim()) {
                                 try {
-                                    const messageData = JSON.parse(jsonData);
+                                    const messageData = JSON.parse(line.trim());
                                     displayMessage(messageData, modelNames);
                                 } catch (e) {
-                                    console.error('Failed to parse JSON from stream:', jsonData);
+                                    console.error('Failed to parse JSON from stream:', line);
                                 }
                             }
                         });
@@ -400,7 +441,7 @@
             let lastSpeaker = null;
 
             function displayMessage(messageData, allModelNames = []) {
-                const speaker = messageData.speaker;
+                const speaker = messageData.sender;
                 const content = messageData.content;
 
                 const isSpecialMessage = ['Initial Prompt', 'System', 'Error'].includes(speaker);
@@ -411,7 +452,7 @@
 
                     let speakerClass = '';
                     if (speaker === 'Initial Prompt') speakerClass = 'initial-prompt';
-                    else if (speaker === 'Arbiter') speakerClass = 'arbiter';
+                    else if (speaker.includes('Arbiter')) speakerClass = 'arbiter';
                     else if (speaker === 'System') speakerClass = 'system';
                     else if (speaker === 'Error') speakerClass = 'error';
 
@@ -428,7 +469,7 @@
                     lastSpeaker = null;
                 } else {
                     const modelIndex = allModelNames.indexOf(speaker);
-                    const isArbiter = speaker === 'Arbiter';
+                    const isArbiter = speaker.includes('Arbiter');
 
                     if (speaker !== lastSpeaker || currentModelBubble === null) {
                         currentModelBubble = document.createElement('div');

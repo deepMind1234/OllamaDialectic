@@ -115,22 +115,35 @@ def api_multi_chat():
         return jsonify({"error": "Models, Arbiter, and Topic are required."}), 400
 
     def generate_conversation():
-        conversation_history = []
+        # This will store the full conversation history for all participants
+        # Each entry will be a dictionary with 'role' and 'content'
+        full_conversation_history = []
         
-        # 1. Arbiter starts the conversation
-        arbiter_prompt = f"You are the moderator. Start a conversation between {', '.join(selected_models)} about the following topic: '{topic}'. Keep the introduction concise."
-        
-        # Yield a status update
-        yield json.dumps({"sender": "System", "content": "Arbiter is initializing the conversation...", "is_final": False}) + "\n"
-        
-        arbiter_response, error = get_ollama_chat_response([{"role": "user", "content": arbiter_prompt}], arbiter_model)
-        
-        if error:
-            yield json.dumps({"error": str(error)}) + "\n"
-            return
+        # 1. Arbiter starts the conversation (optional)
+        if arbiter_model and arbiter_model.lower() != 'none':
+            yield json.dumps({"sender": "System", "content": "Arbiter is initializing the conversation...", "is_final": False}) + "\n"
+            
+            arbiter_prompt = (
+                f"You are the Arbiter of a conversation between {', '.join(selected_models)}. "
+                f"The topic is: '{topic}'. "
+                "Your goal is to briefly introduce the topic and set the stage for the discussion. "
+                "Do NOT simulate the conversation. Do NOT speak for the other models. "
+                "Only provide a short introductory statement to kick off the debate."
+            )
+            
+            arbiter_response, error = get_arbiter_response(arbiter_prompt, arbiter_model)
+            if error:
+                 yield json.dumps({"sender": "Error", "content": f"Arbiter Error: {error}", "is_final": True}) + "\n"
+                 return
 
-        conversation_history.append({"role": "assistant", "content": f"Arbiter: {arbiter_response}"})
-        yield json.dumps({"sender": "Arbiter", "content": arbiter_response, "is_final": False}) + "\n"
+            full_conversation_history.append({"role": "assistant", "content": f"Arbiter: {arbiter_response}"}) # Add arbiter's intro to history
+            yield json.dumps({"sender": "Arbiter", "content": arbiter_response, "is_final": False}) + "\n"
+        else:
+            yield json.dumps({"sender": "System", "content": "Starting conversation...", "is_final": False}) + "\n"
+            # If no arbiter, we just start with the user prompt as the context for the first model
+            # Let's add the topic as a user message to the history so models know what to talk about.
+            full_conversation_history.append({"role": "user", "content": f"The topic is: {topic}"})
+
 
         # 2. The Loop: 5 Turns per model
         turns_per_model = 5
@@ -141,39 +154,53 @@ def api_multi_chat():
                 yield json.dumps({"sender": "System", "content": f"Turn {turn + 1}: Waiting for {model}...", "is_final": False}) + "\n"
 
                 # Prepare context: The model sees the history of the chat so far
-                # We need to format the history so the model understands it's continuing a thread
                 current_messages = []
                 
                 # Add a system context/instruction
                 current_messages.append({"role": "system", "content": f"You are {model}. You are participating in a panel discussion about '{topic}'. Respond to the previous comments."})
                 
                 # Add the visible history
-                for msg in conversation_history:
+                for msg in full_conversation_history:
                     # We map all previous history to 'user' role so the current model treats it as context to respond to
                     current_messages.append({"role": "user", "content": msg['content']})
                 
                 response, error = get_ollama_chat_response(current_messages, model)
 
                 if error:
-                    yield json.dumps({"error": f"Error from {model}: {error}"}) + "\n"
+                    yield json.dumps({"sender": "Error", "content": f"Error from {model}: {error}", "is_final": False}) + "\n"
                     continue
 
                 # Update global history
-                conversation_history.append({"role": "assistant", "content": f"{model}: {response}"})
+                full_conversation_history.append({"role": "assistant", "content": f"{model}: {response}"})
                 
                 # Stream result to client
                 yield json.dumps({"sender": model, "content": response, "is_final": False}) + "\n"
 
         # 3. Arbiter Analysis (Optional Final Step)
-        yield json.dumps({"sender": "System", "content": "Arbiter is generating final analysis...", "is_final": False}) + "\n"
-        
-        analysis_response, error = get_arbiter_response(conversation_history, arbiter_model)
-        if not error:
-             yield json.dumps({"sender": "Arbiter (Analysis)", "content": analysis_response, "is_final": True}) + "\n"
+        if arbiter_model and arbiter_model.lower() != 'none':
+            yield json.dumps({"sender": "System", "content": "Arbiter is generating final analysis...", "is_final": False}) + "\n"
+            
+            arbiter_decision_prompt = (
+                "The conversation has ended. Based on the discussion above, provide a concluding summary and a final decision on the topic."
+            )
+            
+            # Construct messages for the final decision, including the full history
+            final_messages = []
+            for msg in full_conversation_history:
+                 final_messages.append({"role": "user", "content": msg['content']})
+            
+            final_messages.append({"role": "user", "content": arbiter_decision_prompt})
+
+            analysis_response, error = get_ollama_chat_response(final_messages, arbiter_model)
+            
+            if not error:
+                 yield json.dumps({"sender": "Arbiter", "content": analysis_response, "is_final": True}) + "\n"
+            else:
+                 yield json.dumps({"sender": "Error", "content": f"Arbiter Error: {error}", "is_final": True}) + "\n"
         else:
-             yield json.dumps({"sender": "Arbiter", "content": "Could not generate analysis.", "is_final": True}) + "\n"
+            yield json.dumps({"sender": "System", "content": "Conversation ended.", "is_final": True}) + "\n"
 
     return Response(stream_with_context(generate_conversation()), mimetype='application/json')
 
 if __name__ == '__main__':
-    app.run(debug=True, port=5001)
+    app.run(debug=False, port=5002)

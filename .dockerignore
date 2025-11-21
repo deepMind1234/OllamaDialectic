@@ -1,9 +1,8 @@
-__pycache__/
 venv/
-*.pyc
-*.log
-.env
-.DS_Store
+__pycache__/
 .git/
 .gitignore
+*.pyc
+.DS_Store
+server.log
 Modelfile.tmp.*
